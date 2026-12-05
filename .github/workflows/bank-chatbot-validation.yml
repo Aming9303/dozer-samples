@@ -16,7 +16,8 @@ jobs:
       - name: Install pinned official Dozer
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y protobuf-compiler
+          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev
+          echo "PROTOC_INCLUDE=/usr/include" >> "$GITHUB_ENV"
           curl --fail --location --retry 2 https://github.com/getdozer/dozer/releases/download/v0.1.35/dozer-linux-amd64.tar.gz -o "$RUNNER_TEMP/dozer.tar.gz"
           mkdir "$RUNNER_TEMP/dozer-bin"
           tar -xzf "$RUNNER_TEMP/dozer.tar.gz" -C "$RUNNER_TEMP/dozer-bin"
