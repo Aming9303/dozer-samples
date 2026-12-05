@@ -33,6 +33,7 @@ jobs:
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:8080/profiles > "$RUNNER_TEMP/profiles.json"; then
               cat "$RUNNER_TEMP/profiles.json"
+              python3 verify_dozer.py
               exit 0
             fi
             if ! kill -0 "$owned_pid" 2>/dev/null; then cat "$RUNNER_TEMP/bank-dozer.log"; exit 1; fi
