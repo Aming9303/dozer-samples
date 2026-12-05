@@ -1,0 +1,39 @@
+name: Bank Chatbot Real Dozer Validation
+on:
+  push:
+    branches: [validation/bank-chatbot-1690]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dozer:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned official Dozer
+        run: |
+          curl --fail --location --retry 2 https://github.com/getdozer/dozer/releases/download/v0.1.35/dozer-linux-amd64.tar.gz -o "$RUNNER_TEMP/dozer.tar.gz"
+          mkdir "$RUNNER_TEMP/dozer-bin"
+          tar -xzf "$RUNNER_TEMP/dozer.tar.gz" -C "$RUNNER_TEMP/dozer-bin"
+          find "$RUNNER_TEMP/dozer-bin" -type f -name dozer -exec chmod +x {} \;
+          find "$RUNNER_TEMP/dozer-bin" -type f -name dozer -exec sh -c 'dirname "$1"' sh {} \; >> "$GITHUB_PATH"
+      - name: Run actual multi-source API
+        working-directory: community-samples/bank-chatbot
+        run: |
+          dozer --version
+          dozer run > "$RUNNER_TEMP/bank-dozer.log" 2>&1 &
+          owned_pid=$!
+          trap 'kill "$owned_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/profiles > "$RUNNER_TEMP/profiles.json"; then
+              cat "$RUNNER_TEMP/profiles.json"
+              exit 0
+            fi
+            if ! kill -0 "$owned_pid" 2>/dev/null; then cat "$RUNNER_TEMP/bank-dozer.log"; exit 1; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/bank-dozer.log"
+          exit 1
