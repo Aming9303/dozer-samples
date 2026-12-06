@@ -19,7 +19,7 @@ jobs:
       - name: Install pinned official Dozer
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev
+          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev xvfb xterm ffmpeg
           echo "PROTOC_INCLUDE=/usr/include" >> "$GITHUB_ENV"
           curl --fail --location --retry 2 https://github.com/getdozer/dozer/releases/download/v0.1.35/dozer-linux-amd64.tar.gz -o "$RUNNER_TEMP/dozer.tar.gz"
           mkdir "$RUNNER_TEMP/dozer-bin"
@@ -66,13 +66,29 @@ jobs:
           model_pid=$!
           dozer --ignore-pipe -c dozer-config.yaml > "$RUNNER_TEMP/dozer-e2e.log" 2>&1 &
           dozer_pid=$!
-          trap 'kill "$model_pid" "$dozer_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$model_pid" "$dozer_pid" ${display_pid:-} ${video_pid:-} 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null && curl --fail --silent http://127.0.0.1:8080/profiles >/dev/null; then break; fi
             sleep 1
           done
           ollama pull qwen2.5:0.5b
           python3 verify_dozer.py
-          python3 chatbot.py --customer 1 --question 'Which zero annual fee card is relevant for travel? State only the supplied facts.' --max-fee 0
-          python3 chatbot.py --customer 2 --question 'Which zero annual fee card is relevant for grocery spending?' --max-fee 0
-          python3 verify_live_update.py
+          mkdir -p "$GITHUB_WORKSPACE/bank-demo"
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x960x24 > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          display_pid=$!
+          sleep 2
+          ffmpeg -y -loglevel error -f x11grab -video_size 1280x960 -framerate 15 -i :99 -c:v libx264 -preset ultrafast -pix_fmt yuv420p "$GITHUB_WORKSPACE/bank-demo/demo.mp4" &
+          video_pid=$!
+          xterm -geometry 150x52+0+0 -fa Monospace -fs 11 -bg '#111111' -fg '#eeeeee' -e bash -c 'bash demo.sh > >(tee "$GITHUB_WORKSPACE/bank-demo/transcript.txt") 2>&1; echo $? > "$RUNNER_TEMP/demo-status"; sleep 2'
+          kill -INT "$video_pid"
+          wait "$video_pid"
+          unset video_pid
+          test "$(cat "$RUNNER_TEMP/demo-status")" = 0
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 "$GITHUB_WORKSPACE/bank-demo/demo.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bank-chatbot-real-demo
+          path: bank-demo/
+          retention-days: 7
+          if-no-files-found: error
