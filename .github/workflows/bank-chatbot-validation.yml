@@ -82,11 +82,15 @@ jobs:
           video_pid=$!
           xterm -geometry 150x52+0+0 -fa Monospace -fs 11 -bg '#111111' -fg '#eeeeee' -e bash -c 'bash demo.sh > >(tee "$GITHUB_WORKSPACE/bank-demo/transcript.txt") 2>&1; echo $? > "$RUNNER_TEMP/demo-status"; sleep 2'
           kill -INT "$video_pid"
-          wait "$video_pid"
+          recorder_status=0
+          wait "$video_pid" || recorder_status=$?
           unset video_pid
+          test "$recorder_status" = 0 || test "$recorder_status" = 255
+          cat "$GITHUB_WORKSPACE/bank-demo/transcript.txt"
           test "$(cat "$RUNNER_TEMP/demo-status")" = 0
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 "$GITHUB_WORKSPACE/bank-demo/demo.mp4"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: bank-chatbot-real-demo
           path: bank-demo/
