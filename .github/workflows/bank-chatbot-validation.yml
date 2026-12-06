@@ -74,3 +74,5 @@ jobs:
           ollama pull qwen2.5:0.5b
           python3 verify_dozer.py
           python3 chatbot.py --customer 1 --question 'Which zero annual fee card is relevant for travel? State only the supplied facts.' --max-fee 0
+          python3 chatbot.py --customer 2 --question 'Which zero annual fee card is relevant for grocery spending?' --max-fee 0
+          python3 verify_live_update.py
